@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ගමක ජීවිතය — Village Life Sri Lanka</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bc9e7;font-family:system-ui,sans-serif}
+#game{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:12px;left:12px;color:white;text-shadow:0 2px 4px #123;font-weight:700;pointer-events:none}
+#title{font-size:18px}#hint{font-size:12px;opacity:.95;margin-top:4px}
+#dialog{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#15251ddd;color:#fff;padding:12px 18px;border:1px solid #ffffff55;border-radius:14px;max-width:min(90vw,520px);text-align:center;display:none}
+#actions{position:fixed;right:16px;bottom:22px;display:flex;gap:10px}
+button{border:1px solid #ffffff88;border-radius:50%;width:62px;height:62px;background:#173b2dcc;color:white;font-weight:700;font-size:13px;touch-action:none}
+#stick{position:fixed;left:18px;bottom:22px;width:124px;height:124px;border-radius:50%;background:#163a2c55;border:2px solid #ffffff88;touch-action:none}
+#nub{position:absolute;width:48px;height:48px;border-radius:50%;background:#ffffffbb;left:36px;top:36px}
+#interact{width:72px;height:72px;background:#a45a19dd}
+@media (pointer:fine){#stick,#actions{opacity:.35}#hint:after{content:" | Mouse: camera"}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="title">ගමක ජීවිතය 🇱🇰</div><div id="hint">WASD / Arrow keys — ඇවිදින්න · Space — පනින්න · E — කතා කරන්න</div></div>
+<div id="stick"><div id="nub"></div></div>
+<div id="actions"><button id="jump">පනින්න</button><button id="interact">කතා<br>කරන්න</button></div>
+<div id="dialog"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.querySelector('#game');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e7);scene.fog=new THREE.Fog(0x9bc9e7,38,105);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,180);
+scene.add(new THREE.HemisphereLight(0xdff2ff,0x687b38,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d4,2.2);sun.position.set(-25,38,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
+
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const grass=mat(0x659b45),road=mat(0xbca77d),earth=mat(0x8b6846),wall=mat(0xe7d3a7),roof=mat(0x984b32),white=mat(0xf0e8d7),wood=mat(0x70482d),leaf=mat(0x39783b),leaf2=mat(0x548b3e),water=mat(0x4c9fc1,.35);
+function box(parent,x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function ground(x,z,sx,sz,m){let o=box(scene,x,-.18,z,sx,.3,sz,m);o.receiveShadow=true;return o}
+ground(0,0,130,130,grass);
+ground(0,0,7,.5,road); // village road strip along x
+// path bends
+ground(0,0,130,5.5,road);
+ground(13,0,5.5,35,road);
+ground(-20,0,4,27,road);
+// paddy fields and irrigation water
+for(let i=0;i<3;i++){let x=25+i*12;box(scene,x,-.02,19,10,.12,18,water);for(let j=0;j<5;j++)box(scene,x-4+j*2,.08,19,1.3,.12,17,mat(0x5e9c48));}
+function tree(x,z,s=1){let g=new THREE.Group();g.position.set(x,0,z);scene.add(g);let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22*s,.34*s,2.7*s,8),wood);trunk.position.y=1.25*s;trunk.castShadow=true;g.add(trunk);for(let k=0;k<5;k++){let crown=new THREE.Mesh(new THREE.SphereGeometry((1.25-k*.08)*s,10,8),k%2?leaf:leaf2);crown.position.set((Math.random()-.5)*.8*s,(2.8+Math.random()*.65)*s,(Math.random()-.5)*.8*s);crown.castShadow=true;g.add(crown)}}
+for(let i=0;i<32;i++){let x=(Math.random()-.5)*105,z=(Math.random()-.5)*95;if(Math.abs(z)<5&&Math.abs(x)<32)continue;tree(x,z,.7+Math.random()*.65)}
+function house(x,z,scale=1,shop=false){
+ const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);scene.add(g);
+ box(g,0,1.35,0,6,2.7,4.8,shop?mat(0xe8d4ad):wall);
+ // roof as two sloping panels
+ let a=box(g,-1.55,3.0,0,3.5,.22,5.5,roof);a.rotation.z=-.42;
+ let b=box(g,1.55,3.0,0,3.5,.22,5.5,roof);b.rotation.z=.42;
+ box(g,0,.75,2.43,1.15,1.5,.08,wood);
+ for(let wx of [-2,2]){box(g,wx,1.65,2.46,.75,.75,.1,mat(0x8ec4c9))}
+ if(shop){box(g,0,1.5,2.55,3.5,.16,.35,wood);box(g,0,2.2,2.5,3.7,.5,.12,mat(0xf5df9a));}
+ return g;
+}
+house(-12,-10,1.1);house(10,-13,1.0);house(-23,9,.9);house(20,11,1.05,true);
+// temple
+const temple=new THREE.Group();temple.position.set(-1,0,-27);scene.add(temple);
+box(temple,0,1.8,0,9,3.6,7,white);let tr=box(temple,0,4,0,10,.35,8,mat(0xc9a64d));
+let dome=new THREE.Mesh(new THREE.SphereGeometry(2.2,20,16),mat(0xf1e8cf));dome.scale.y=1.25;dome.position.set(0,5.8,0);temple.add(dome);
+let sp=new THREE.Mesh(new THREE.ConeGeometry(.35,2,12),mat(0xd2ad48));sp.position.set(0,7.6,0);temple.add(sp);
+for(let x of [-3.2,3.2])box(temple,x,1.6,3.58,.35,3.2,.35,mat(0xc7b78d));
+// well
+let well=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,.7,20),mat(0x9d9b8d));well.position.set(8,.15,4);scene.add(well);
+let wtop=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.05,.1,20),water);wtop.position.set(8,.55,4);scene.add(wtop);
+
+// Player model, simple articulated human with visible clothes
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0x9b6848),shirt=mat(0x2d6c9b),pants=mat(0x303943),shoe=mat(0x282522);
+const torso= new THREE.Mesh(new THREE.CapsuleGeometry(.42,.7,5,10),shirt);torso.position.y=1.55;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.31,16,12),skin);head.position.y=2.35;head.castShadow=true;player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.32,16,8,0,Math.PI*2,0,Math.PI/2),mat(0x211b17));hair.position.y=2.48;player.add(hair);
+const arms=[],legs=[];
+for(let side of [-1,1]){
+ let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.58,4,8),skin);arm.position.set(side*.53,1.58,0);arm.rotation.z=side*.18;player.add(arm);arms.push(arm);
+ let leg=new THREE.Mesh(new THREE.CapsuleGeometry(.17,.62,4,8),pants);leg.position.set(side*.22,.55,0);player.add(leg);legs.push(leg);
+ let foot=box(player,side*.22,.16,.13,.3,.18,.48,shoe);
+}
+player.position.set(0,0,4);player.rotation.y=Math.PI;
+let velocityY=0,onGround=true,walkT=0;
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space'){e.preventDefault();jump()}if(e.key.toLowerCase()==='e')talk()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function jump(){if(onGround){velocityY=7;onGround=false}}
+document.querySelector('#jump').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+const dialog=document.querySelector('#dialog');
+const villagers=[];
+function villager(x,z,shirtColor,lines){let v=new THREE.Group();v.position.set(x,0,z);scene.add(v);let body=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.65,4,8),mat(shirtColor));body.position.y=1.45;v.add(body);let h=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),skin);h.position.y=2.2;v.add(h);villagers.push({obj:v,lines,idx:0});}
+villager(-8,-7,0x9b543a,['ආයුබෝවන්! කොහෙද යන්නේ?','අද නම් හරිම ලස්සන දවසක්.']);
+villager(17,10,0x4b7b46,['කඩේට ආවද? මොනවද ඕනේ?','අලුත් එළවළු අද උදේ ගෙනාවා.']);
+villager(-3,-23,0x7b5a9a,['පන්සලට යනවද පුතේ?','සතුටින් ඉන්න!']);
+let nearby=null;
+function talk(){if(!nearby){show('කතා කරන්න ගමේ කෙනෙක් ළඟට යන්න.');return}let line=nearby.lines[nearby.idx++%nearby.lines.length];show(line);if('speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(line);u.lang='si-LK';u.rate=.88;speechSynthesis.speak(u)}}
+document.querySelector('#interact').addEventListener('pointerdown',e=>{e.preventDefault();talk()});
+function show(t){dialog.textContent=t;dialog.style.display='block';clearTimeout(show.timer);show.timer=setTimeout(()=>dialog.style.display='none',4200)}
+// mobile joystick
+const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');let joy={x:0,y:0},joyId=null;
+stick.addEventListener('pointerdown',e=>{joyId=e.pointerId;stick.setPointerCapture(joyId);moveJoy(e)});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===joyId)moveJoy(e)});
+function moveJoy(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,L=Math.hypot(dx,dy),m=42;if(L>m){dx=dx/L*m;dy=dy/L*m}joy.x=dx/m;joy.y=dy/m;nub.style.transform=`translate(${dx}px,${dy}px)`}
+function resetJoy(){joy={x:0,y:0};joyId=null;nub.style.transform='translate(0,0)'}
+stick.addEventListener('pointerup',resetJoy);stick.addEventListener('pointercancel',resetJoy);
+// camera drag
+let dragging=false,lastX=0,camAngle=0;canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX}});
+addEventListener('pointerup',()=>dragging=false);addEventListener('pointermove',e=>{if(dragging){camAngle-=(e.clientX-lastX)*.005;lastX=e.clientX}});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y;
+ let side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
+ let len=Math.hypot(f,side);if(len>1){f/=len;side/=len}
+ let moving=len>.08;let speed=(keys.shift?7:4.1);
+ if(moving){let angle=Math.atan2(side,f)+camAngle;player.position.x+=Math.sin(angle)*speed*dt;player.position.z+=Math.cos(angle)*speed*dt;player.rotation.y=angle+Math.PI;walkT+=dt*10}
+ arms.forEach((a,i)=>a.rotation.x=moving?Math.sin(walkT+i*Math.PI)*.65:0);
+ legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(walkT+i*Math.PI)*.7:0);
+ velocityY-=18*dt;player.position.y+=velocityY*dt;if(player.position.y<=0){player.position.y=0;velocityY=0;onGround=true}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-57,57);player.position.z=THREE.MathUtils.clamp(player.position.z,-57,57);
+ // nearby villager detection
+ nearby=null;let best=3.8;for(let v of villagers){let d=v.obj.position.distanceTo(player.position);if(d<best){best=d;nearby=v}}
+ const behind=new THREE.Vector3(0,3.5,-7.8).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y-Math.PI+camAngle);
+ let target=player.position.clone().add(behind);camera.position.lerp(target,.12);camera.lookAt(player.position.x,1.4,player.position.z);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+show('ගමට සාදරයෙන් පිළිගනිමු! ඇවිදින්න පටන් ගන්න. ළඟ ඉන්න කෙනෙකුට E ඔබන්න.');
+</script>
+</body></html>
